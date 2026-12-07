@@ -293,15 +293,32 @@ function isHlsStreamUrl(url = '') {
   return /\.m3u8(\?.*)?$/i.test(String(url).trim());
 }
 
-// Mask raw Kiloview E3 upstream IPs from public APIs whenever Origin-Shield Relay is enabled
+// Mask raw Kiloview E3 upstream IPs from public APIs; respect active liveSourceType (youtube vs cdn)
 function toPublicChannel(channel) {
   if (!channel) return channel;
+  const sourceType = channel.liveSourceType === 'youtube' ? 'youtube' : 'cdn';
+
+  if (sourceType === 'youtube') {
+    return {
+      ...channel,
+      liveSourceType: 'youtube',
+      liveStreamUrl: (channel.liveYoutubeUrl || '').trim(),
+      liveBackupUrl: '',
+    };
+  }
+
   const shouldRelay =
     channel.useRelay !== false &&
     (isHlsStreamUrl(channel.liveStreamUrl) || isHlsStreamUrl(channel.liveBackupUrl));
-  if (!shouldRelay) return channel;
+  if (!shouldRelay) {
+    return {
+      ...channel,
+      liveSourceType: 'cdn',
+    };
+  }
   return {
     ...channel,
+    liveSourceType: 'cdn',
     liveStreamUrl: `/api/live/${channel.id}/playlist.m3u8`,
     liveBackupUrl: '',
   };
@@ -870,6 +887,14 @@ app.put('/api/admin/channels/:channelId', requireAdmin, (req, res) => {
       body.logoHorizontal !== undefined
         ? sanitizeUrl(body.logoHorizontal, { fallback: current.logoHorizontal })
         : current.logoHorizontal,
+    liveSourceType:
+      body.liveSourceType === 'youtube' || body.liveSourceType === 'cdn'
+        ? body.liveSourceType
+        : current.liveSourceType || 'youtube',
+    liveYoutubeUrl:
+      body.liveYoutubeUrl !== undefined
+        ? sanitizeUrl(body.liveYoutubeUrl, { allowRelative: false, fallback: '' })
+        : current.liveYoutubeUrl || '',
     liveStreamUrl:
       body.liveStreamUrl !== undefined
         ? sanitizeUrl(body.liveStreamUrl, { allowRelative: false, fallback: '' })

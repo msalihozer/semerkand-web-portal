@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
+  Youtube,
 } from 'lucide-react';
 import { ChannelConfig, ChannelId, CorporatePage, InboxMessage } from '../../types';
 import { apiFetch } from '../../utils/api';
@@ -165,12 +166,17 @@ export const LiveSettingsManager: React.FC<{
     }
   };
 
+  const sourceType: 'cdn' | 'youtube' = form.liveSourceType === 'cdn' ? 'cdn' : 'youtube';
   const useRelay = form.useRelay !== false;
   const isHlsSource =
     /\.m3u8(\?.*)?$/i.test(form.liveStreamUrl || '') ||
     /\.m3u8(\?.*)?$/i.test(form.liveBackupUrl || '');
   const previewUrl =
-    useRelay && isHlsSource ? `/api/live/${channel.id}/playlist.m3u8` : form.liveStreamUrl;
+    sourceType === 'youtube'
+      ? form.liveYoutubeUrl || ''
+      : useRelay && isHlsSource
+        ? `/api/live/${channel.id}/playlist.m3u8`
+        : form.liveStreamUrl;
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
@@ -188,63 +194,143 @@ export const LiveSettingsManager: React.FC<{
               <Radio className="h-5 w-5 text-red-600" />
               Canlı Yayın Adresleri &amp; Kanal Bilgileri
             </h2>
-            <div className="flex items-center gap-4">
-              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useRelay}
-                  onChange={(e) => setForm({ ...form, useRelay: e.target.checked })}
-                />
-                <span className="text-[#0F9EA8]">CDN / Origin-Shield Aktif</span>
-              </label>
-              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isLiveActive}
-                  onChange={(e) => setForm({ ...form, isLiveActive: e.target.checked })}
-                />
-                <span className="text-emerald-700">Canlı Yayın Aktif</span>
-              </label>
+            <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isLiveActive}
+                onChange={(e) => setForm({ ...form, isLiveActive: e.target.checked })}
+              />
+              <span className="text-emerald-700">Canlı Yayın Aktif</span>
+            </label>
+          </div>
+
+          {/* LIVE SOURCE MODE SELECTOR: YOUTUBE vs CDN */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                Canlı Yayın Kaynağı Seçimi
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                  sourceType === 'youtube'
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-teal-100 text-teal-800'
+                }`}
+              >
+                {sourceType === 'youtube' ? 'Aktif: YouTube' : 'Aktif: CDN (HLS)'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, liveSourceType: 'youtube' })}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-extrabold transition ${
+                  sourceType === 'youtube'
+                    ? 'border-red-500 bg-red-600 text-white shadow-md'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-600'
+                }`}
+              >
+                <Youtube className="h-4 w-4 shrink-0" />
+                <span>YouTube Canlı Yayın</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, liveSourceType: 'cdn' })}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-extrabold transition ${
+                  sourceType === 'cdn'
+                    ? 'border-[#0F9EA8] bg-[#0F9EA8] text-white shadow-md'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#0F9EA8] hover:text-[#0F9EA8]'
+                }`}
+              >
+                <Server className="h-4 w-4 shrink-0" />
+                <span>CDN / Kiloview (HLS)</span>
+              </button>
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              Birincil Kaynak Akış Adresi (Kiloview E3 Lokal/Dış HLS .m3u8) *
-            </label>
-            <input
-              required
-              value={form.liveStreamUrl}
-              onChange={(e) => setForm({ ...form, liveStreamUrl: e.target.value })}
-              placeholder="http://172.30.6.241/hls/HD/playlist.m3u8"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono"
-            />
-          </div>
+          {sourceType === 'youtube' ? (
+            <div className="space-y-3 rounded-xl border border-red-200/80 bg-red-50/40 p-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-800">
+                  YouTube Canlı Yayın Adresi *
+                </label>
+                <input
+                  required
+                  value={form.liveYoutubeUrl || ''}
+                  onChange={(e) => setForm({ ...form, liveYoutubeUrl: e.target.value })}
+                  placeholder="https://www.youtube.com/watch?v=... veya https://www.youtube.com/live/..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono outline-none focus:border-red-500"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-600 leading-relaxed">
+                  Desteklenen biçimler: <code>youtube.com/watch?v=...</code>, <code>youtube.com/live/...</code>,{' '}
+                  <code>youtu.be/...</code> veya kanalın 7/24 canlı yayını için{' '}
+                  <code>https://www.youtube.com/embed/live_stream?channel=UC...</code>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 rounded-lg bg-white/80 px-3 py-2 text-[11px] text-slate-600 border border-slate-200">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F9EA8]" />
+                <span>
+                  Kiloview E3 / CDN adresleriniz silinmeden saklanır; istediğiniz zaman tek tıkla <strong>CDN / Kiloview (HLS)</strong> moduna dönebilirsiniz.
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3.5 rounded-xl border border-teal-200/80 bg-teal-50/30 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-800">
+                  CDN / Kiloview E3 Kaynak Adresleri
+                </span>
+                <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useRelay}
+                    onChange={(e) => setForm({ ...form, useRelay: e.target.checked })}
+                  />
+                  <span className="text-[#0F9EA8]">CDN / Origin-Shield Aktif</span>
+                </label>
+              </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              Yedek Kaynak Akış Adresi (Otomatik Failover — İsteğe Bağlı)
-            </label>
-            <input
-              value={form.liveBackupUrl || ''}
-              onChange={(e) => setForm({ ...form, liveBackupUrl: e.target.value })}
-              placeholder="http://176.236.251.241/hls/HD/playlist.m3u8"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono"
-            />
-            <p className="mt-1 text-[11px] text-slate-500">
-              Birincil kaynak kesilir, zaman aşımına uğrar veya boş veri dönerse sistem otomatik olarak yedek adrese geçer.
-            </p>
-          </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Birincil Kaynak Akış Adresi (Kiloview E3 Lokal/Dış HLS .m3u8) *
+                </label>
+                <input
+                  required
+                  value={form.liveStreamUrl}
+                  onChange={(e) => setForm({ ...form, liveStreamUrl: e.target.value })}
+                  placeholder="http://172.30.6.241/hls/HD/playlist.m3u8"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono"
+                />
+              </div>
 
-          {useRelay && isHlsSource && (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>
-                İzleyicilere yalnızca maskeli yayın yolu sunulur:{' '}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-slate-900">
-                  /api/live/{channel.id}/playlist.m3u8
-                </code>
-              </span>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Yedek Kaynak Akış Adresi (Otomatik Failover — İsteğe Bağlı)
+                </label>
+                <input
+                  value={form.liveBackupUrl || ''}
+                  onChange={(e) => setForm({ ...form, liveBackupUrl: e.target.value })}
+                  placeholder="http://176.236.251.241/hls/HD/playlist.m3u8"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Birincil kaynak kesilir, zaman aşımına uğrar veya boş veri dönerse sistem otomatik olarak yedek adrese geçer.
+                </p>
+              </div>
+
+              {useRelay && isHlsSource && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>
+                    İzleyicilere yalnızca maskeli yayın yolu sunulur:{' '}
+                    <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-slate-900">
+                      /api/live/{channel.id}/playlist.m3u8
+                    </code>
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -384,18 +470,22 @@ export const LiveSettingsManager: React.FC<{
                 <span>Yerleşik HLS CDN / Origin-Shield Katmanı</span>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                    relayStats?.activeSourceRole === 'primary'
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : relayStats?.activeSourceRole === 'backup'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-slate-100 text-slate-600'
+                    sourceType === 'youtube'
+                      ? 'bg-red-100 text-red-700'
+                      : relayStats?.activeSourceRole === 'primary'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : relayStats?.activeSourceRole === 'backup'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-slate-100 text-slate-600'
                   }`}
                 >
-                  {relayStats?.activeSourceRole === 'primary'
-                    ? 'Birincil Aktif'
-                    : relayStats?.activeSourceRole === 'backup'
-                      ? 'Yedek Devrede'
-                      : 'Hazır / Beklemede'}
+                  {sourceType === 'youtube'
+                    ? 'YouTube Modu Aktif (CDN Beklemede)'
+                    : relayStats?.activeSourceRole === 'primary'
+                      ? 'Birincil Aktif'
+                      : relayStats?.activeSourceRole === 'backup'
+                        ? 'Yedek Devrede'
+                        : 'Hazır / Beklemede'}
                 </span>
               </h2>
               <p className="text-xs text-slate-500">

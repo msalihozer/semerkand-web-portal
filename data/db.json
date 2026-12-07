@@ -198,7 +198,9 @@
           }
         ]
       },
-      "useRelay": true
+      "useRelay": true,
+      "liveSourceType": "youtube",
+      "liveYoutubeUrl": ""
     },
     "way": {
       "id": "way",
@@ -334,7 +336,9 @@
           }
         ]
       },
-      "useRelay": true
+      "useRelay": true,
+      "liveSourceType": "youtube",
+      "liveYoutubeUrl": ""
     }
   },
   "sliders": [
@@ -4553,7 +4557,7 @@
       "phone": "+90 5078237631",
       "role": "superadmin",
       "passwordHash": "$2a$12$MEblxt4JUfYTrSpXwMuUAu/WPF2vkNWXTrjYNy7evq0u0QW4IyiPa",
-      "tokenVersion": 4,
+      "tokenVersion": 5,
       "updatedAt": "2026-12-05T04:03:12.173Z"
     }
   ]

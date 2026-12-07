@@ -43,6 +43,20 @@ export async function initDb(forceReset = false) {
         mutated = true;
       }
     }
+    if (cache.channels) {
+      for (const chKey of ['hd', 'way']) {
+        const ch = cache.channels[chKey];
+        if (!ch) continue;
+        if (ch.liveSourceType !== 'cdn' && ch.liveSourceType !== 'youtube') {
+          ch.liveSourceType = 'youtube';
+          mutated = true;
+        }
+        if (typeof ch.liveYoutubeUrl !== 'string') {
+          ch.liveYoutubeUrl = '';
+          mutated = true;
+        }
+      }
+    }
     if (mutated) saveDb();
     return cache;
   }

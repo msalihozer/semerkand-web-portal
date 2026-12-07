@@ -30,15 +30,27 @@ interface SmartMediaPlayerProps {
   className?: string;
 }
 
-function parseYouTubeId(url: string): string | null {
+function buildYouTubeEmbedUrl(url: string, autoPlay: boolean): string | null {
   if (!url) return null;
-  const patterns = [
-    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/live\/)([A-Za-z0-9_-]{11})/,
-  ];
-  for (const p of patterns) {
-    const m = url.match(p);
-    if (m) return m[1];
+  const trimmed = url.trim();
+  const auto = autoPlay ? 1 : 0;
+
+  // 1) 24/7 YouTube Channel live_stream embed or /channel/UC.../live
+  const channelMatch =
+    trimmed.match(/youtube(?:-nocookie)?\.com\/embed\/live_stream\?[^#]*channel=([A-Za-z0-9_-]{10,40})/i) ||
+    trimmed.match(/youtube\.com\/channel\/([A-Za-z0-9_-]{10,40})(?:\/live)?/i);
+  if (channelMatch) {
+    return `https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(channelMatch[1])}&autoplay=${auto}&rel=0&modestbranding=1`;
   }
+
+  // 2) Standard YouTube video / live / embed / short URL
+  const videoMatch = trimmed.match(
+    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
+  );
+  if (videoMatch) {
+    return `https://www.youtube.com/embed/${videoMatch[1]}?autoplay=${auto}&rel=0&modestbranding=1`;
+  }
+
   return null;
 }
 
@@ -114,7 +126,8 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'left' });
 
-  const youtubeId = parseYouTubeId(media.url);
+  const youtubeEmbedUrl = buildYouTubeEmbedUrl(media.url, autoPlay);
+  const isYouTube = Boolean(youtubeEmbedUrl);
 
   const flashHud = useCallback(
     (type: 'brightness' | 'volume' | 'seek-back' | 'seek-fwd', value: number, label: string) => {
@@ -161,7 +174,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   // Setup HLS / HTML5 video source
   useEffect(() => {
-    if (youtubeId) return;
+    if (isYouTube) return;
     const video = videoRef.current;
     if (!video || !media.url) return;
 
@@ -234,7 +247,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
         hlsRef.current = null;
       }
     };
-  }, [media.url, media.isLive, autoPlay, startAt, youtubeId]);
+  }, [media.url, media.isLive, autoPlay, startAt, isYouTube]);
 
   // Sync volume, mute, playbackRate
   useEffect(() => {
@@ -252,7 +265,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   // Media Session API for background playback & OS/mobile lock-screen controls
   useEffect(() => {
-    if (!('mediaSession' in navigator) || youtubeId) return;
+    if (!('mediaSession' in navigator) || isYouTube) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: media.title,
@@ -269,7 +282,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
     } catch {
       // ignore if unsupported
     }
-  }, [media, youtubeId]);
+  }, [media, isYouTube]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -356,7 +369,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   // Keyboard shortcuts
   useEffect(() => {
-    if (compact || youtubeId) return;
+    if (compact || isYouTube) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -418,7 +431,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     compact,
-    youtubeId,
+    isYouTube,
     brightness,
     volume,
     muted,
@@ -500,8 +513,8 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
   const accentBg = isWay ? 'bg-teal-400' : 'bg-amber-400';
   const accentText = isWay ? 'text-teal-300' : 'text-amber-300';
 
-  // YouTube fallback with brightness overlay + background launch
-  if (youtubeId) {
+  // YouTube Live / VOD embed with brightness control
+  if (youtubeEmbedUrl) {
     return (
       <div
         ref={containerRef}
@@ -510,8 +523,9 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
         <iframe
           className="h-full w-full"
           style={{ filter: `brightness(${brightness}%)` }}
-          src={`https://www.youtube.com/embed/${youtubeId}?autoplay=${autoPlay ? 1 : 0}&rel=0&modestbranding=1`}
+          src={youtubeEmbedUrl}
           title={media.title}
+          referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
         />
@@ -527,6 +541,34 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
             title="Parlaklık"
           />
           <span>%{brightness}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Graceful state when stream URL is not configured yet
+  if (!media.url || !media.url.trim()) {
+    return (
+      <div
+        ref={containerRef}
+        className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-slate-950 text-white shadow-2xl flex flex-col items-center justify-center p-6 text-center ${className}`}
+      >
+        {media.poster && (
+          <img
+            src={media.poster}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 blur-[2px]"
+          />
+        )}
+        <div className="relative z-10 flex flex-col items-center gap-3 max-w-md">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md">
+            <Radio className="h-7 w-7 text-amber-400 animate-pulse" />
+          </div>
+          <p className="text-base font-extrabold">{media.title}</p>
+          <p className="text-xs text-slate-300">
+            Canlı yayın bağlantısı hazırlanıyor. Lütfen kısa bir süre sonra tekrar deneyin.
+          </p>
         </div>
       </div>
     );

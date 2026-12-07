@@ -55,6 +55,8 @@ export interface ChannelConfig {
   logo: string;
   logoHorizontal: string;
   theme: ChannelId;
+  liveSourceType?: 'cdn' | 'youtube';
+  liveYoutubeUrl?: string;
   liveStreamUrl: string;
   liveBackupUrl: string;
   liveTitle: string;

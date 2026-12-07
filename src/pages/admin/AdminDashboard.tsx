@@ -429,17 +429,39 @@ export const AdminDashboard: React.FC = () => {
                           <dd className="font-semibold text-slate-800">{overview.channel.scheduleWeekTitle}</dd>
                         </div>
                         <div className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                          <dt className="font-bold text-slate-500 shrink-0">Birincil Yayın URL</dt>
-                          <dd className="max-w-[280px] truncate font-mono text-slate-700" title={overview.channel.liveStreamUrl}>
-                            {overview.channel.liveStreamUrl}
+                          <dt className="font-bold text-slate-500 shrink-0">Yayın Kaynağı</dt>
+                          <dd className="font-extrabold text-slate-900">
+                            {overview.channel.liveSourceType === 'cdn'
+                              ? 'CDN / Kiloview (HLS)'
+                              : 'YouTube Canlı Yayın'}
                           </dd>
                         </div>
-                        <div className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                          <dt className="font-bold text-slate-500 shrink-0">Yedek Yayın URL</dt>
-                          <dd className="max-w-[280px] truncate font-mono text-slate-700" title={overview.channel.liveBackupUrl || 'Tanımlı değil'}>
-                            {overview.channel.liveBackupUrl || 'Tanımlı değil'}
-                          </dd>
-                        </div>
+                        {overview.channel.liveSourceType === 'cdn' ? (
+                          <>
+                            <div className="flex justify-between gap-2 border-b border-slate-100 pb-2">
+                              <dt className="font-bold text-slate-500 shrink-0">Birincil Yayın URL</dt>
+                              <dd className="max-w-[280px] truncate font-mono text-slate-700" title={overview.channel.liveStreamUrl}>
+                                {overview.channel.liveStreamUrl}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2 border-b border-slate-100 pb-2">
+                              <dt className="font-bold text-slate-500 shrink-0">Yedek Yayın URL</dt>
+                              <dd className="max-w-[280px] truncate font-mono text-slate-700" title={overview.channel.liveBackupUrl || 'Tanımlı değil'}>
+                                {overview.channel.liveBackupUrl || 'Tanımlı değil'}
+                              </dd>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex justify-between gap-2 border-b border-slate-100 pb-2">
+                            <dt className="font-bold text-slate-500 shrink-0">YouTube Canlı URL</dt>
+                            <dd
+                              className="max-w-[280px] truncate font-mono text-slate-700"
+                              title={overview.channel.liveYoutubeUrl || 'Henüz girilmedi'}
+                            >
+                              {overview.channel.liveYoutubeUrl || 'Henüz girilmedi (Adresleri Düzenle)'}
+                            </dd>
+                          </div>
+                        )}
                         <div className="flex justify-between gap-2">
                           <dt className="font-bold text-slate-500">Durum</dt>
                           <dd className="font-extrabold text-emerald-600">
