@@ -14,9 +14,11 @@ import {
   ExternalLink,
   CheckCircle2,
   ShieldCheck,
+  ShieldAlert,
   Globe,
   Sparkles,
   UserCog,
+  Users,
 } from 'lucide-react';
 import {
   AdminUser,
@@ -31,8 +33,10 @@ import {
   SliderItem,
 } from '../../types';
 import { apiFetch } from '../../utils/api';
-import { AdminLogin } from './AdminLogin';
+import { AdminLogin, ForcePasswordChangeScreen } from './AdminLogin';
 import { AdminAccountTab } from './AdminAccountTab';
+import { AdminUsersTab } from './AdminUsersTab';
+import { AdminSecurityTab } from './AdminSecurityTab';
 import { ScheduleExcelTab } from './ScheduleExcelTab';
 import {
   SlidersManager,
@@ -58,6 +62,8 @@ type TabKey =
   | 'episodes'
   | 'footer'
   | 'inbox'
+  | 'users'
+  | 'security'
   | 'account';
 
 interface AdminOverview {
@@ -113,7 +119,7 @@ export const AdminDashboard: React.FC = () => {
   }, []);
 
   const fetchOverview = useCallback(async () => {
-    if (!authed) return;
+    if (!authed || adminUser?.mustChangePassword) return;
     setLoading(true);
     try {
       const data = await apiFetch<AdminOverview>(
@@ -130,7 +136,7 @@ export const AdminDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [authed, activeChannel]);
+  }, [authed, adminUser?.mustChangePassword, activeChannel]);
 
   useEffect(() => {
     fetchOverview();
@@ -158,6 +164,19 @@ export const AdminDashboard: React.FC = () => {
     return <AdminLogin onSuccess={(user) => setAdminUser(user)} />;
   }
 
+  if (adminUser?.mustChangePassword) {
+    return (
+      <ForcePasswordChangeScreen
+        user={adminUser}
+        onComplete={(updated) => {
+          setAdminUser(updated);
+          notify('Şifreniz belirlendi! Yönetim paneline hoş geldiniz.');
+        }}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   const isWay = activeChannel === 'way';
   const channelLabel = isWay ? 'SEMERKAND WAY' : 'SEMERKAND HD';
 
@@ -177,6 +196,8 @@ export const AdminDashboard: React.FC = () => {
       icon: Mail,
       badge: overview?.stats.unreadMessages || 0,
     },
+    { key: 'users', label: 'Kullanıcılar', icon: Users },
+    { key: 'security', label: 'Güvenlik & Erişim', icon: ShieldAlert },
     { key: 'account', label: 'Hesap & Güvenlik', icon: UserCog },
   ];
 
@@ -552,6 +573,12 @@ export const AdminDashboard: React.FC = () => {
                   onNotify={notify}
                 />
               )}
+
+              {activeTab === 'users' && (
+                <AdminUsersTab currentUser={adminUser} onNotify={notify} />
+              )}
+
+              {activeTab === 'security' && <AdminSecurityTab onNotify={notify} />}
 
               {activeTab === 'account' && (
                 <AdminAccountTab

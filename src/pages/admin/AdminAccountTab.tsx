@@ -133,11 +133,11 @@ export const AdminAccountTab: React.FC<AdminAccountTabProps> = ({
             </div>
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                Tek Yönetici &amp; Hesap Güvenliği
+                Kişisel Hesap &amp; Şifre Güvenliği
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                Sistemde yalnızca tek bir yetkili yönetici hesabı bulunur; dışarıdan kayıt veya ikinci kullanıcı eklenmesi kapalıdır.
-                Panel yalnızca gizli <code>/x/admin</code> yolundan erişilebilir ve HttpOnly çerez + CSRF + hız sınırlaması ile korunur.
+                Yönetim paneli gizli <code>/x/admin</code> yolunda, yetkili e-posta doğrulaması, HttpOnly çerez, CSRF ve otomatik IP engelleme ile korunur.
+                Yeni yetkili kullanıcı eklemek için sol menüdeki <strong>Kullanıcılar</strong> sekmesini kullanabilirsiniz.
               </p>
             </div>
           </div>

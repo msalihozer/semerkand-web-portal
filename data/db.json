@@ -4552,13 +4552,21 @@
     {
       "id": "usr-admin",
       "username": "admin",
-      "displayName": "Yayın Yöneticisi",
+      "displayName": "Muhammed Salih Özer",
       "email": "muhammedsalih.ozer@semerkand.tv",
       "phone": "+90 5078237631",
       "role": "superadmin",
-      "passwordHash": "$2a$12$MEblxt4JUfYTrSpXwMuUAu/WPF2vkNWXTrjYNy7evq0u0QW4IyiPa",
-      "tokenVersion": 5,
-      "updatedAt": "2026-12-05T04:03:12.173Z"
+      "active": true,
+      "mustChangePassword": false,
+      "passwordHash": "$2a$12$gVPbBSTsTV1Z1HJx3ahX6O29rQx/5HIMx5eXXpZyPdEOGOHrApozO",
+      "tokenVersion": 2,
+      "createdAt": "2026-12-07T14:24:32.926Z",
+      "updatedAt": "2026-12-07T14:24:32.926Z",
+      "lastLoginAt": null,
+      "lastLoginIp": null,
+      "lastLoginDevice": null
     }
-  ]
+  ],
+  "blockedIps": [],
+  "securityLogs": []
 }

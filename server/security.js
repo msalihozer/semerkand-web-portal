@@ -212,7 +212,7 @@ export function getAllowedOrigins(req) {
 // ==========================================
 // 5. SLIDING-WINDOW RATE LIMITER
 // ==========================================
-export function createRateLimiter({ windowMs, max, message, keyPrefix = 'rl' }) {
+export function createRateLimiter({ windowMs, max, message, keyPrefix = 'rl', onLimitReached = null }) {
   const hits = new Map();
 
   // Periodic cleanup to avoid unbounded memory growth
@@ -236,6 +236,13 @@ export function createRateLimiter({ windowMs, max, message, keyPrefix = 'rl' }) 
     if (recent.length >= max) {
       const retryAfterSec = Math.ceil((windowMs - (now - recent[0])) / 1000);
       res.setHeader('Retry-After', String(Math.max(1, retryAfterSec)));
+      if (typeof onLimitReached === 'function') {
+        try {
+          onLimitReached(req, ip);
+        } catch {
+          // ignore
+        }
+      }
       return res.status(429).json({
         error: message || 'Çok fazla istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.',
       });
@@ -248,7 +255,72 @@ export function createRateLimiter({ windowMs, max, message, keyPrefix = 'rl' }) 
 }
 
 export function getClientIp(req) {
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  // Behind Cloudflare + trusted reverse proxy, CF-Connecting-IP carries the real visitor IP
+  const cfIp = req.headers?.['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) {
+    return cfIp.trim().slice(0, 64);
+  }
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  return String(ip).replace(/^::ffff:/, '').slice(0, 64);
+}
+
+// Parse clean human-readable device / OS / browser label from User-Agent
+export function parseDeviceInfo(userAgent = '') {
+  const ua = String(userAgent || '').slice(0, 300);
+  if (!ua) return { label: 'Bilinmeyen Cihaz', raw: '' };
+
+  let os = 'Bilinmeyen OS';
+  if (/iPhone|iPad|iPod/i.test(ua)) os = /iPad/i.test(ua) ? 'iPad (iOS)' : 'iPhone (iOS)';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows NT/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Tarayıcı';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+  else if (/curl|wget|python|node|postman|bot|scanner/i.test(ua)) {
+    const m = ua.match(/(curl|wget|python[^\s]*|node[^\s]*|postman[^\s]*|bot[^\s]*|scanner[^\s]*)/i);
+    browser = m ? `İstemci (${m[1]})` : 'Otomatik İstemci';
+  }
+
+  return { label: `${os} • ${browser}`, raw: ua };
+}
+
+// Cryptographically strong random password generator for newly invited admin users
+export function generateStrongPassword(length = 14) {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const special = '!@#$%*?-_';
+  const all = upper + lower + digits + special;
+
+  const chars = [
+    upper[crypto.randomInt(upper.length)],
+    lower[crypto.randomInt(lower.length)],
+    digits[crypto.randomInt(digits.length)],
+    special[crypto.randomInt(special.length)],
+  ];
+  while (chars.length < length) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
+  // Fisher-Yates shuffle using CSPRNG
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+export function isValidIpInput(ip) {
+  if (typeof ip !== 'string') return false;
+  const trimmed = ip.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  // IPv4 or IPv6 basic validation
+  return /^[0-9a-fA-F:.]+$/.test(trimmed);
 }
 
 // ==========================================

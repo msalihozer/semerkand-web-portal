@@ -28,14 +28,12 @@ export async function initDb(forceReset = false) {
       cache.portalLanding.showAdminButton = false;
       mutated = true;
     }
-    // Enforce single-admin invariant: never allow more than one user account
-    if (Array.isArray(cache.users) && cache.users.length > 1) {
-      const primary = cache.users.find((u) => u.id === 'usr-admin') || cache.users[0];
-      cache.users = [primary];
+    // Normalize admin users (supports multiple authorized admin users added by admin)
+    if (!Array.isArray(cache.users)) {
+      cache.users = [];
       mutated = true;
     }
-    if (Array.isArray(cache.users) && cache.users.length === 1) {
-      const u = cache.users[0];
+    for (const u of cache.users) {
       if (typeof u.tokenVersion !== 'number') {
         u.tokenVersion = 1;
         mutated = true;
@@ -45,9 +43,29 @@ export async function initDb(forceReset = false) {
         mutated = true;
       }
       if (typeof u.phone !== 'string') {
-        u.phone = '+90 5078237631';
+        u.phone = '';
         mutated = true;
       }
+      if (typeof u.active !== 'boolean') {
+        u.active = true;
+        mutated = true;
+      }
+      if (typeof u.mustChangePassword !== 'boolean') {
+        u.mustChangePassword = false;
+        mutated = true;
+      }
+      if (!u.role) {
+        u.role = 'admin';
+        mutated = true;
+      }
+    }
+    if (!Array.isArray(cache.blockedIps)) {
+      cache.blockedIps = [];
+      mutated = true;
+    }
+    if (!Array.isArray(cache.securityLogs)) {
+      cache.securityLogs = [];
+      mutated = true;
     }
     if (cache.channels) {
       for (const chKey of ['hd', 'way']) {

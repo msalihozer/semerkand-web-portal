@@ -136,7 +136,8 @@ function parseGrid30MinSheet(ws) {
 
     let currentBlock = null;
 
-    for (let r = timeStartRow; r <= ws.rowCount; r++) {
+    const maxRow = Math.min(ws.rowCount, 500);
+    for (let r = timeStartRow; r <= maxRow; r++) {
       const slotTime = parseTimeToHHMM(ws.getCell(r, 1).value);
       if (!slotTime) continue;
 
@@ -219,7 +220,8 @@ function parsePairedColumnsSheet(ws) {
     const dayName = DAY_NAMES_TR[dayIdx];
     const dayItems = [];
 
-    for (let r = 3; r <= ws.rowCount; r++) {
+    const maxRow = Math.min(ws.rowCount, 500);
+    for (let r = 3; r <= maxRow; r++) {
       const startTime = parseTimeToHHMM(ws.getCell(r, timeCol).value);
       const title = extractCellText(ws.getCell(r, progCol).value);
       if (startTime && title) {

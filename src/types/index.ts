@@ -208,8 +208,66 @@ export interface AdminUser {
   displayName: string;
   email: string;
   phone: string;
-  role: 'superadmin';
+  role: 'superadmin' | 'admin';
+  active: boolean;
+  mustChangePassword: boolean;
+  createdAt?: string | null;
   updatedAt?: string | null;
+  lastLoginAt?: string | null;
+  lastLoginIp?: string | null;
+  lastLoginDevice?: string | null;
+}
+
+export interface BlockedIpEntry {
+  ip: string;
+  reason: string;
+  blockedAt: string;
+  expiresAt: string | null;
+  autoBlocked: boolean;
+  failedCount: number;
+  lastDevice: string;
+  lastEmail: string;
+}
+
+export interface SecurityLogEntry {
+  id: string;
+  ts: string;
+  ip: string;
+  device: string;
+  userAgent: string;
+  method: string;
+  path: string;
+  event: string;
+  severity: 'info' | 'warn' | 'critical';
+  email: string;
+  detail: string;
+}
+
+export interface LiveClientEntry {
+  ip: string;
+  device: string;
+  userAgent: string;
+  requestCount: number;
+  failedCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  lastPath: string;
+  isBlocked: boolean;
+  isYou: boolean;
+}
+
+export interface SecurityOverview {
+  yourIp: string;
+  stats: {
+    totalRequests15m: number;
+    activeIps15m: number;
+    failedAuth24h: number;
+    activeBlocks: number;
+    totalLogs: number;
+  };
+  liveClients: LiveClientEntry[];
+  blockedIps: BlockedIpEntry[];
+  logs: SecurityLogEntry[];
 }
 
 export interface MediaPlaybackItem {

@@ -65,7 +65,8 @@ export function getDefaultPortalLanding() {
 }
 
 export async function buildInitialDatabase() {
-  const adminPasswordHash = bcrypt.hashSync('Passw0rd*', 12);
+  const initialPwd = process.env.ADMIN_INITIAL_PASSWORD || 'Passw0rd3402*';
+  const adminPasswordHash = bcrypt.hashSync(initialPwd, 12);
 
   let hdScheduleEntries = [];
   let hdWeekTitle = '2-8 KASIM 2026 • 44. HAFTA';
@@ -885,14 +886,22 @@ export async function buildInitialDatabase() {
       {
         id: 'usr-admin',
         username: 'admin',
-        displayName: 'Yayın Yöneticisi',
+        displayName: 'Muhammed Salih Özer',
         email: 'muhammedsalih.ozer@semerkand.tv',
         phone: '+90 5078237631',
         role: 'superadmin',
+        active: true,
+        mustChangePassword: false,
         passwordHash: adminPasswordHash,
         tokenVersion: 1,
+        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        lastLoginAt: null,
+        lastLoginIp: null,
+        lastLoginDevice: null,
       },
     ],
+    blockedIps: [],
+    securityLogs: [],
   };
 }
