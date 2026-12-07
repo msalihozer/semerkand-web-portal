@@ -37,7 +37,7 @@ export const MediaPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, []);
 
   const setBrightness = useCallback((b: number) => {
-    setBrightnessState(Math.max(30, Math.min(150, Math.round(b))));
+    setBrightnessState(Math.max(40, Math.min(120, Math.round(b))));
   }, []);
 
   const sendToBackground = useCallback(

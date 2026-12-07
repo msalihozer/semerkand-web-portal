@@ -34,13 +34,18 @@ function buildYouTubeEmbedUrl(url: string, autoPlay: boolean): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   const auto = autoPlay ? 1 : 0;
+  const originParam =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : '';
+  const commonParams = `autoplay=${auto}&rel=0&modestbranding=1&enablejsapi=1&playsinline=1${originParam}`;
 
   // 1) 24/7 YouTube Channel live_stream embed or /channel/UC.../live
   const channelMatch =
     trimmed.match(/youtube(?:-nocookie)?\.com\/embed\/live_stream\?[^#]*channel=([A-Za-z0-9_-]{10,40})/i) ||
     trimmed.match(/youtube\.com\/channel\/([A-Za-z0-9_-]{10,40})(?:\/live)?/i);
   if (channelMatch) {
-    return `https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(channelMatch[1])}&autoplay=${auto}&rel=0&modestbranding=1`;
+    return `https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(channelMatch[1])}&${commonParams}`;
   }
 
   // 2) Standard YouTube video / live / embed / short URL
@@ -48,10 +53,34 @@ function buildYouTubeEmbedUrl(url: string, autoPlay: boolean): string | null {
     /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
   );
   if (videoMatch) {
-    return `https://www.youtube.com/embed/${videoMatch[1]}?autoplay=${auto}&rel=0&modestbranding=1`;
+    return `https://www.youtube.com/embed/${videoMatch[1]}?${commonParams}`;
   }
 
   return null;
+}
+
+// Highlight-safe brightness calculation: avoids clipping/blowing out white text & logos
+function getSafeBrightnessVisuals(brightness: number): {
+  filter?: string;
+  dimOpacity: number;
+} {
+  const clamped = Math.max(40, Math.min(120, brightness));
+  if (clamped < 100) {
+    return {
+      filter: undefined,
+      dimOpacity: Math.min(0.6, (100 - clamped) / 100),
+    };
+  }
+  if (clamped > 100) {
+    const delta = clamped - 100; // 1..20
+    const safeBright = Math.round(100 + delta * 0.75); // max 115%
+    const safeContrast = Math.round(100 - delta * 0.35); // gentle highlight protection
+    return {
+      filter: `brightness(${safeBright}%) contrast(${safeContrast}%)`,
+      dimOpacity: 0,
+    };
+  }
+  return { filter: undefined, dimOpacity: 0 };
 }
 
 function formatTime(sec: number): string {
@@ -89,6 +118,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hideControlsTimer = useRef<number | null>(null);
   const hudTimer = useRef<number | null>(null);
@@ -128,6 +158,72 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
 
   const youtubeEmbedUrl = buildYouTubeEmbedUrl(media.url, autoPlay);
   const isYouTube = Boolean(youtubeEmbedUrl);
+  const brightnessVisuals = getSafeBrightnessVisuals(brightness);
+
+  const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
+    const win = ytIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      'https://www.youtube.com'
+    );
+  }, []);
+
+  // Keep YouTube iframe volume & mute synced with our web controls
+  useEffect(() => {
+    if (!isYouTube) return;
+    sendYouTubeCommand('setVolume', [Math.round(volume * 100)]);
+    if (muted || volume === 0) {
+      sendYouTubeCommand('mute');
+    } else {
+      sendYouTubeCommand('unMute');
+    }
+  }, [isYouTube, volume, muted, sendYouTubeCommand]);
+
+  const handleYouTubeLoad = useCallback(() => {
+    const win = ytIframeRef.current?.contentWindow;
+    if (!win) return;
+    // Register with YouTube IFrame API and apply initial volume/mute state
+    win.postMessage(JSON.stringify({ event: 'listening', id: media.id }), 'https://www.youtube.com');
+    window.setTimeout(() => {
+      sendYouTubeCommand('setVolume', [Math.round(volume * 100)]);
+      if (muted || volume === 0) {
+        sendYouTubeCommand('mute');
+      } else {
+        sendYouTubeCommand('unMute');
+      }
+    }, 350);
+  }, [media.id, volume, muted, sendYouTubeCommand]);
+
+  const toggleYouTubeMute = useCallback(() => {
+    if (muted || volume === 0) {
+      const nextVol = volume === 0 ? 0.85 : volume;
+      if (volume === 0) setVolume(nextVol);
+      setMuted(false);
+      sendYouTubeCommand('setVolume', [Math.round(nextVol * 100)]);
+      sendYouTubeCommand('unMute');
+    } else {
+      setMuted(true);
+      sendYouTubeCommand('mute');
+    }
+  }, [muted, volume, setMuted, setVolume, sendYouTubeCommand]);
+
+  const handleYouTubeVolumeChange = useCallback(
+    (nextVol: number) => {
+      const clamped = Math.max(0, Math.min(1, nextVol));
+      setVolume(clamped);
+      if (clamped === 0) {
+        setMuted(true);
+        sendYouTubeCommand('setVolume', [0]);
+        sendYouTubeCommand('mute');
+      } else {
+        setMuted(false);
+        sendYouTubeCommand('setVolume', [Math.round(clamped * 100)]);
+        sendYouTubeCommand('unMute');
+      }
+    },
+    [setVolume, setMuted, sendYouTubeCommand]
+  );
 
   const flashHud = useCallback(
     (type: 'brightness' | 'volume' | 'seek-back' | 'seek-fwd', value: number, label: string) => {
@@ -393,12 +489,12 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
         seekBy(10);
       } else if ((e.shiftKey && e.key === 'ArrowUp') || e.key === ']') {
         e.preventDefault();
-        const next = Math.min(150, brightness + 10);
+        const next = Math.min(120, brightness + 5);
         setBrightness(next);
         flashHud('brightness', next, `Işık %${next}`);
       } else if ((e.shiftKey && e.key === 'ArrowDown') || e.key === '[') {
         e.preventDefault();
-        const next = Math.max(30, brightness - 10);
+        const next = Math.max(40, brightness - 5);
         setBrightness(next);
         flashHud('brightness', next, `Işık %${next}`);
       } else if (e.key === 'ArrowUp') {
@@ -474,7 +570,7 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
     const deltaPct = (dy / sensitivity) * 100;
 
     if (dragRef.current.side === 'left') {
-      const next = Math.max(30, Math.min(150, Math.round(dragRef.current.startValue + deltaPct)));
+      const next = Math.max(40, Math.min(120, Math.round(dragRef.current.startValue + deltaPct)));
       setBrightness(next);
       flashHud('brightness', next, `Işık %${next}`);
     } else {
@@ -513,34 +609,118 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
   const accentBg = isWay ? 'bg-teal-400' : 'bg-amber-400';
   const accentText = isWay ? 'text-teal-300' : 'text-amber-300';
 
-  // YouTube Live / VOD embed with brightness control
+  // YouTube Live / VOD embed with integrated Volume, Mute & Clip-Safe Brightness Bar (HD & Way)
   if (youtubeEmbedUrl) {
+    const effectiveMuted = muted || volume === 0;
+    const volumePct = effectiveMuted ? 0 : Math.round(volume * 100);
     return (
       <div
         ref={containerRef}
-        className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ${className}`}
+        className={`overflow-hidden rounded-2xl border shadow-2xl ${
+          isWay
+            ? 'border-white/15 bg-[#071826]'
+            : 'border-slate-800 bg-slate-950'
+        } ${className}`}
       >
-        <iframe
-          className="h-full w-full"
-          style={{ filter: `brightness(${brightness}%)` }}
-          src={youtubeEmbedUrl}
-          title={media.title}
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
-        <div className="absolute right-3 top-3 z-20 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-xs text-white backdrop-blur-md">
-          <Sun className="h-3.5 w-3.5 text-amber-300" />
-          <input
-            type="range"
-            min={30}
-            max={150}
-            value={brightness}
-            onChange={(e) => setBrightness(Number(e.target.value))}
-            className="w-20 accent-amber-400"
-            title="Parlaklık"
+        <div className="relative aspect-video w-full overflow-hidden bg-black">
+          <iframe
+            ref={ytIframeRef}
+            onLoad={handleYouTubeLoad}
+            className="h-full w-full transition-[filter] duration-150"
+            style={brightnessVisuals.filter ? { filter: brightnessVisuals.filter } : undefined}
+            src={youtubeEmbedUrl}
+            title={media.title}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
           />
-          <span>%{brightness}</span>
+          {/* Smooth dimming veil for brightness < 100% (never clips highlights, clicks pass through) */}
+          {brightnessVisuals.dimOpacity > 0 && (
+            <div
+              className="pointer-events-none absolute inset-0 z-10 bg-black transition-opacity duration-150"
+              style={{ opacity: brightnessVisuals.dimOpacity }}
+            />
+          )}
+        </div>
+
+        {/* Dedicated Control Bar Below Video (never covers TV corner logo or YouTube title) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-slate-950/95 px-4 py-2.5 text-xs text-white">
+          {/* Volume & Mute Controls */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleYouTubeMute}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                effectiveMuted
+                  ? 'bg-rose-600/90 text-white hover:bg-rose-500'
+                  : isWay
+                    ? 'bg-teal-400/15 text-teal-200 border border-teal-400/35 hover:bg-teal-400/25'
+                    : 'bg-amber-400/15 text-amber-200 border border-amber-400/35 hover:bg-amber-400/25'
+              }`}
+              aria-label={effectiveMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              title={effectiveMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+            >
+              {effectiveMuted ? (
+                <VolumeX className="h-4 w-4 shrink-0" />
+              ) : volume < 0.5 ? (
+                <Volume1 className="h-4 w-4 shrink-0" />
+              ) : (
+                <Volume2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>{effectiveMuted ? 'Sesi Aç' : 'Sesi Kapat'}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={volumePct}
+                onChange={(e) => handleYouTubeVolumeChange(Number(e.target.value) / 100)}
+                className={`w-24 sm:w-28 cursor-pointer ${
+                  isWay ? 'accent-teal-400' : 'accent-amber-400'
+                }`}
+                aria-label="Ses Seviyesi"
+                title="Ses Seviyesi"
+              />
+              <span className="w-9 text-right font-mono text-[11px] text-slate-300">
+                %{volumePct}
+              </span>
+            </div>
+          </div>
+
+          {/* Highlight-Safe Brightness Control */}
+          <div className="flex items-center gap-2">
+            <Sun className={`h-4 w-4 shrink-0 ${isWay ? 'text-teal-300' : 'text-amber-300'}`} />
+            <span className="hidden sm:inline text-[11px] font-semibold text-slate-300">
+              Parlaklık
+            </span>
+            <input
+              type="range"
+              min={40}
+              max={120}
+              value={Math.max(40, Math.min(120, brightness))}
+              onChange={(e) => setBrightness(Number(e.target.value))}
+              className={`w-20 sm:w-24 cursor-pointer ${
+                isWay ? 'accent-teal-400' : 'accent-amber-400'
+              }`}
+              aria-label="Parlaklık"
+              title="Parlaklık (Yazı patlamasını önlemek için %40-%120 aralığı)"
+            />
+            <span className="w-9 text-right font-mono text-[11px] text-slate-300">
+              %{Math.max(40, Math.min(120, brightness))}
+            </span>
+            {brightness !== 100 && (
+              <button
+                type="button"
+                onClick={() => setBrightness(100)}
+                className="rounded-lg border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200 hover:bg-white/20"
+                title="Varsayılan parlaklığa dön (%100)"
+              >
+                Sıfırla
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -583,13 +763,13 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
       onMouseLeave={() => isPlaying && setShowControls(false)}
       className={`group relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white shadow-2xl select-none ${className}`}
     >
-      {/* VIDEO ELEMENT WITH BRIGHTNESS FILTER */}
+      {/* VIDEO ELEMENT WITH CLIP-SAFE BRIGHTNESS */}
       <video
         ref={videoRef}
         poster={media.poster}
         playsInline
         crossOrigin="anonymous"
-        style={{ filter: `brightness(${brightness}%)` }}
+        style={brightnessVisuals.filter ? { filter: brightnessVisuals.filter } : undefined}
         className="h-full w-full object-contain bg-black transition-[filter] duration-75"
         onPlay={() => {
           setIsPlaying(true);
@@ -620,6 +800,14 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
           setStreamError('Video akışı açılamadı. Lütfen URL adresini kontrol edin.');
         }}
       />
+
+      {/* Smooth dimming veil for brightness < 100% */}
+      {brightnessVisuals.dimOpacity > 0 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[5] bg-black transition-opacity duration-150"
+          style={{ opacity: brightnessVisuals.dimOpacity }}
+        />
+      )}
 
       {/* GESTURE INTERACTION OVERLAY (LEFT = BRIGHTNESS, RIGHT = VOLUME, DOUBLE TAP = SEEK) */}
       <div
@@ -930,10 +1118,10 @@ export const SmartMediaPlayer: React.FC<SmartMediaPlayerProps> = ({
                 <Sun className={`h-4 w-4 ${accentText}`} />
                 <input
                   type="range"
-                  min={30}
-                  max={150}
+                  min={40}
+                  max={120}
                   step={5}
-                  value={brightness}
+                  value={Math.max(40, Math.min(120, brightness))}
                   onChange={(e) => setBrightness(Number(e.target.value))}
                   aria-label="Parlaklık"
                   className="w-16 accent-amber-400 cursor-pointer"
