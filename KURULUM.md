@@ -40,18 +40,22 @@ Alan adı yönetim panelinizde aşağıdaki `A` kayıtlarını sunucunuzun dış
 
 ## 3. Linux / Ubuntu Canlı Sunucu Kurulumu
 
-### Adım 1 — Node.js 22, PM2, Nginx ve Certbot Kurulumu
+### Adım 1 — Node.js 22, Git, PM2, Nginx ve Certbot Kurulumu
 ```bash
-sudo apt update && sudo apt install -y curl nginx certbot python3-certbot-nginx
+sudo apt update && sudo apt install -y curl git nginx certbot python3-certbot-nginx
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 sudo npm install -g pm2
 ```
 
-### Adım 2 — Proje Dosyalarını Sunucuya Aktarma
-Projeyi `/var/www/semerkand-portal` dizinine kopyalayın (SCP, rsync veya Git ile).
-
-> **Önemli:** `node_modules/` ve `dist/` klasörlerini taşımanıza gerek yoktur (sunucuda kurulup derlenir). Mevcut içeriklerin, ayarların ve yüklenen görsellerin taşınması için **`data/db.json`** ve **`public/uploads/`** dizinlerini mutlaka dahil edin.
+### Adım 2 — Projeyi GitHub'dan Sunucuya Çekme
+```bash
+sudo mkdir -p /var/www
+cd /var/www
+sudo git clone https://github.com/msalihozer/semerkand-web-portal.git semerkand-portal
+sudo chown -R $USER:$USER /var/www/semerkand-portal
+```
+> **Not:** Depo gizli (Private) ise GitHub Personal Access Token veya SSH anahtarı ile giriş yapın. Mevcut bir sunucudan taşıyorsanız **`data/db.json`** ve **`public/uploads/`** dizinlerini yeni sunucuya kopyalayın.
 
 ### Adım 3 — Bağımlılıkları Kurma ve Üretim Derlemesi
 ```bash
@@ -144,25 +148,31 @@ npm start
 
 ---
 
-## 5. Yönetim Paneli, Canlı Yayın ve Kiloview E3 Ayarları
+## 5. Yönetim Paneli, YouTube & CDN (Kiloview E3) Canlı Yayın Ayarları
 
 - **Gizli Yönetim Paneli Yolları:**
   - `https://www.semerkandtv.com.tr/x/admin`
   - `https://www.semerkandway.com/x/admin`
 - **Tek Yönetici Politikası:** Sistemde yalnızca tek yetkili yönetici hesabı bulunur; dışarıdan kullanıcı kaydı kapalıdır. Kullanıcı adı, e-posta, telefon ve şifre bilgileri panel içindeki **Hesap & Güvenlik** sekmesinden güncellenebilir.
-- **Canlı Yayın Adresleri & Test:**
+- **Canlı Yayın Kaynağı Seçimi (YouTube / CDN):**
   - Panelde üst çubuktan **SEMERKAND HD** veya **SEMERKAND WAY** seçip **Canlı Yayın & Kanal** sekmesine girin.
-  - **Birincil** ve **Yedek (Failover)** Kiloview E3 `.m3u8` adreslerini düzenleyip kaydedebilirsiniz.
+  - **YouTube Canlı Yayın Modu (Varsayılan):** `youtube.com/watch?v=...`, `youtube.com/live/...`, `youtu.be/...` veya kanalın 7/24 canlı yayını için `https://www.youtube.com/embed/live_stream?channel=UC...` adresini girip kaydedin.
+  - **CDN / Kiloview (HLS) Modu:** İstediğiniz an tek tıkla **CDN / Kiloview (HLS)** seçeneğine geçebilirsiniz; kayıtlı **Birincil** ve **Yedek (Failover)** `.m3u8` adresleriniz silinmeden korunur.
   - **Kaynakları Test Et** butonuyla sunucunun Kiloview E3 cihazlarına erişimini ve gecikme süresini anlık doğrulayın.
-  - İzleyicilere cihaz IP'leri gösterilmez; sistem yayınları maskeli `/api/live/hd/playlist.m3u8` ve `/api/live/way/playlist.m3u8` yollarından sunar.
+  - CDN modunda izleyicilere cihaz IP'leri gösterilmez; yayınlar maskeli `/api/live/hd/playlist.m3u8` ve `/api/live/way/playlist.m3u8` yollarından sunulur.
 
 ---
 
 ## 6. Güncelleme, Yedekleme ve Sorun Giderme
 
-### Kod Güncellemesi Yapıldığında
+### GitHub'dan Kod Güncellemesi Alma
+> **Önemli:** Canlı sunucuda panelden yaptığınız veri değişikliklerini korumak için güncelleme öncesi `data/db.json` yedeğini alın:
 ```bash
 cd /var/www/semerkand-portal
+cp data/db.json ../db.json.bak
+git checkout -- data/db.json
+git pull origin main
+cp ../db.json.bak data/db.json
 npm install
 npm run build
 pm2 restart semerkand-portal
