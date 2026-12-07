@@ -38,7 +38,45 @@ Alan adı yönetim panelinizde aşağıdaki `A` kayıtlarını sunucunuzun dış
 
 ---
 
-## 3. Linux / Ubuntu Canlı Sunucu Kurulumu
+## 3. Coolify ile Tek Tıkla Kurulum (Önerilen)
+
+Proje **Coolify** için tam uyumlu çok aşamalı `Dockerfile`, otomatik ilk-açılış veritabanı aktarımı (`/app/bootstrap-data/db.json` → `/app/data/db.json`), `/api/health` sağlık kontrolü ve non-root güvenli çalışma (`docker-entrypoint.sh`) ile hazırdır.
+
+### Coolify Panelinde Yapılacak Ayarlar
+1. **New Resource → Application → Git Repository:**
+   - **Repository:** `https://github.com/msalihozer/semerkand-web-portal.git` *(Private ise GitHub App / Deploy Key bağlayın)*
+   - **Branch:** `main`
+   - **Build Pack:** `Dockerfile` *(Nixpacks değil, Dockerfile seçin)*
+2. **Configuration → General:**
+   - **Domains:**
+     ```text
+     https://www.semerkandtv.com.tr,https://semerkandtv.com.tr,https://www.semerkandway.com,https://semerkandway.com
+     ```
+     *(Coolify / Traefik tüm alan adları için Let's Encrypt SSL sertifikalarını otomatik oluşturur.)*
+   - **Ports Exposes:** `3001`
+3. **Configuration → Storages (Kalıcı Veri — Mutlaka Ekleyin):**
+   Yeniden deploy aldığınızda içeriklerinizin, ayarlarınızın ve yüklenen görsellerin silinmemesi için **2 adet Volume Mount** ekleyin:
+   | Volume Adı | Destination Path (Container) | Açıklama |
+   | --- | --- | --- |
+   | `semerkand-data` | `/app/data` | `db.json` ve `.secrets.json` (ilk açılışta otomatik dolar) |
+   | `semerkand-uploads` | `/app/public/uploads` | Admin panelden yüklenen medya/görseller |
+4. **Configuration → Environment Variables:**
+   ```env
+   NODE_ENV=production
+   PORT=3001
+   ALLOWED_ORIGINS=https://www.semerkandtv.com.tr,https://semerkandtv.com.tr,https://www.semerkandway.com,https://semerkandway.com
+   JWT_SECRET=BURAYA_EN_AZ_32_KARAKTERLIK_RASTGELE_ANAHTAR
+   ```
+   *(Not: `JWT_SECRET` girmezseniz ilk açılışta `/app/data/.secrets.json` içinde otomatik üretilir ve kalıcı volume sayesinde korunur.)*
+5. **Configuration → Healthchecks:**
+   - **Path:** `/api/health` | **Port:** `3001` | **Method:** `GET` *(Dockerfile içinde hazır tanımlıdır.)*
+6. **Deploy** butonuna basın.
+   - `.dockerignore` sayesinde 50 MB'lık kaynak `.mov` dosyaları build'e dahil edilmez; derleme hızlı tamamlanır.
+   - **Auto Deploy** açıksa GitHub `main` dalına her push yaptığınızda Coolify sıfır kesintiyle (graceful `SIGTERM` + `/api/health`) otomatik günceller.
+
+---
+
+## 4. Manuel Linux / Ubuntu Sunucu Kurulumu (PM2 + Nginx)
 
 ### Adım 1 — Node.js 22, Git, PM2, Nginx ve Certbot Kurulumu
 ```bash
@@ -123,7 +161,7 @@ sudo ufw enable
 
 ---
 
-## 4. Windows Sunucu veya Yerel Kurulum
+## 5. Windows Sunucu veya Yerel Kurulum
 
 1. **Node.js 22 LTS** kurun.
 2. Proje dizininde PowerShell açın:
@@ -148,7 +186,7 @@ npm start
 
 ---
 
-## 5. Yönetim Paneli, YouTube & CDN (Kiloview E3) Canlı Yayın Ayarları
+## 6. Yönetim Paneli, YouTube & CDN (Kiloview E3) Canlı Yayın Ayarları
 
 - **Gizli Yönetim Paneli Yolları:**
   - `https://www.semerkandtv.com.tr/x/admin`
@@ -163,7 +201,7 @@ npm start
 
 ---
 
-## 6. Güncelleme, Yedekleme ve Sorun Giderme
+## 7. Güncelleme, Yedekleme ve Sorun Giderme
 
 ### GitHub'dan Kod Güncellemesi Alma
 > **Önemli:** Canlı sunucuda panelden yaptığınız veri değişikliklerini korumak için güncelleme öncesi `data/db.json` yedeğini alın:

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.git/
+.gitignore
+.env
+.env.*
+data/.secrets.json
+data/*.tmp
+documents/*.mov
+deploy/
+README.md
+KURULUM.md

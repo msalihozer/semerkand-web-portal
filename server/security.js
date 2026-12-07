@@ -65,10 +65,11 @@ export function parseCookies(cookieHeader = '') {
 }
 
 function isSecureRequest(req) {
-  return (
-    process.env.NODE_ENV === 'production' &&
-    (req.secure || req.headers['x-forwarded-proto'] === 'https')
-  );
+  const xfProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return process.env.NODE_ENV === 'production' && (req.secure || xfProto === 'https');
 }
 
 export function setSessionCookie(req, res, token) {

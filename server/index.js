@@ -62,8 +62,17 @@ const DUMMY_BCRYPT_HASH = bcrypt.hashSync('Dummy_Compare_Never_Matches_99!', 12)
 const app = express();
 app.disable('x-powered-by');
 if (process.env.NODE_ENV === 'production') {
-  app.set('trust proxy', 1);
+  app.set('trust proxy', true);
 }
+
+// Fast healthcheck endpoint for Coolify / Docker / Load Balancers (exempt from rate limits)
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    status: 'healthy',
+    uptimeSec: Math.floor(process.uptime()),
+  });
+});
 
 // Security headers on every response
 app.use(securityHeadersMiddleware);
@@ -1411,6 +1420,15 @@ app.use((err, _req, res, _next) => {
 });
 
 await initDb();
-app.listen(PORT, () => {
-  console.log(`Semerkand Portal API listening on http://localhost:${PORT}`);
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Semerkand Portal API listening on http://0.0.0.0:${PORT}`);
 });
+
+// Graceful shutdown for Coolify / Docker zero-downtime redeploys
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    console.log(`[SERVER] ${sig} received, shutting down gracefully...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}

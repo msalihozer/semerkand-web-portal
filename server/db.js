@@ -6,11 +6,17 @@ import { buildInitialDatabase, getDefaultPortalLanding } from './seedData.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DB_PATH = path.resolve(__dirname, '../data/db.json');
+const BOOTSTRAP_DB_PATH = path.resolve(__dirname, '../bootstrap-data/db.json');
 
 let cache = null;
 
 export async function initDb(forceReset = false) {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  // When running in Docker/Coolify with an empty persistent /app/data volume,
+  // bootstrap db.json from the image's bundled copy on first boot.
+  if (!forceReset && !fs.existsSync(DB_PATH) && fs.existsSync(BOOTSTRAP_DB_PATH)) {
+    fs.copyFileSync(BOOTSTRAP_DB_PATH, DB_PATH);
+  }
   if (!forceReset && fs.existsSync(DB_PATH)) {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
     cache = JSON.parse(raw);
