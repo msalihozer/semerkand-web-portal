@@ -18,6 +18,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Youtube,
+  Reply,
+  MessageSquareOff,
+  User,
 } from 'lucide-react';
 import { ChannelConfig, ChannelId, CorporatePage, InboxMessage } from '../../types';
 import { apiFetch } from '../../utils/api';
@@ -1069,6 +1072,8 @@ export const InboxManager: React.FC<{
   onRefresh: () => void;
   onNotify: (m: string) => void;
 }> = ({ channelId, messages, onRefresh, onNotify }) => {
+  const [filter, setFilter] = useState<'all' | 'wants_reply' | 'audience' | 'contact' | 'unread'>('all');
+
   const toggleRead = async (msg: InboxMessage) => {
     await apiFetch(
       `/api/admin/${channelId}/messages/${msg.id}/read`,
@@ -1085,66 +1090,170 @@ export const InboxManager: React.FC<{
     onRefresh();
   };
 
+  const wantsReplyCount = messages.filter((m) => m.wantsResponse).length;
+  const unreadCount = messages.filter((m) => !m.isRead).length;
+
+  const filtered = messages.filter((m) => {
+    if (filter === 'wants_reply') return Boolean(m.wantsResponse);
+    if (filter === 'audience') return m.type === 'audience';
+    if (filter === 'contact') return m.type === 'contact';
+    if (filter === 'unread') return !m.isRead;
+    return true;
+  });
+
+  const formatGender = (g?: string) => {
+    if (!g) return null;
+    const lower = g.toLowerCase();
+    if (lower === 'male' || lower === 'erkek') return 'Erkek';
+    if (lower === 'female' || lower === 'kadın' || lower === 'kadin') return 'Kadın';
+    return g;
+  };
+
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-        <Mail className="h-5 w-5 text-[#0F9EA8]" />
-        Gelen Mesajlar ({messages.length})
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <Mail className="h-5 w-5 text-[#0F9EA8]" />
+          <span>Gelen Mesajlar ({messages.length})</span>
+        </h2>
 
-      {messages.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: 'all', label: `Tümü (${messages.length})` },
+              { key: 'wants_reply', label: `Yanıt İsteyenler (${wantsReplyCount})` },
+              { key: 'audience', label: 'İzleyici Temsilcisi' },
+              { key: 'contact', label: 'İletişim Formu' },
+              { key: 'unread', label: `Okunmamış (${unreadCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilter(tab.key)}
+              className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                filter === tab.key
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-14 text-center text-sm text-slate-500">
-          Bu kanal için gelen mesaj bulunmuyor.
+          {messages.length === 0
+            ? 'Bu kanal için gelen mesaj bulunmuyor.'
+            : 'Seçilen filtreye uygun mesaj bulunamadı.'}
         </div>
       ) : (
         <div className="space-y-3">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`rounded-2xl border p-5 shadow-sm transition ${
-                m.isRead
-                  ? 'border-slate-200 bg-white'
-                  : 'border-amber-300 bg-amber-50/40'
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <span
-                    className={`mr-2 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                      m.type === 'audience'
-                        ? 'bg-purple-100 text-purple-700'
-                        : 'bg-cyan-100 text-cyan-800'
-                    }`}
-                  >
-                    {m.type === 'audience' ? 'İzleyici Temsilcisi' : 'İletişim Formu'}
-                  </span>
-                  <span className="font-extrabold text-sm text-slate-900">{m.fullName}</span>
-                  <span className="ml-2 text-xs text-slate-500">
-                    {m.email} {m.phone && `• ${m.phone}`}
-                  </span>
+          {filtered.map((m) => {
+            const genderLabel = formatGender(m.gender);
+            const mailSubject = encodeURIComponent(
+              m.type === 'audience'
+                ? 'Semerkand TV — İzleyici Temsilcisi Yanıtı'
+                : 'Semerkand TV — İletişim Yanıtı'
+            );
+            return (
+              <div
+                key={m.id}
+                className={`rounded-2xl border p-5 shadow-sm transition ${
+                  m.isRead
+                    ? 'border-slate-200 bg-white'
+                    : 'border-amber-300 bg-amber-50/40'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                          m.type === 'audience'
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-cyan-100 text-cyan-800'
+                        }`}
+                      >
+                        {m.type === 'audience' ? 'İzleyici Temsilcisi' : 'İletişim Formu'}
+                      </span>
+
+                      {m.wantsResponse ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                          <Reply className="h-3 w-3" />
+                          <span>Yanıt İstiyor</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500">
+                          <MessageSquareOff className="h-3 w-3" />
+                          <span>Yanıt İstemiyor</span>
+                        </span>
+                      )}
+
+                      {genderLabel && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          <User className="h-3 w-3" />
+                          <span>{genderLabel}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span className="font-extrabold text-sm text-slate-900">{m.fullName}</span>
+                      <a
+                        href={`mailto:${m.email}?subject=${mailSubject}`}
+                        className="text-xs font-medium text-[#0F9EA8] hover:underline"
+                      >
+                        {m.email}
+                      </a>
+                      {m.phone && (
+                        <a
+                          href={`tel:${m.phone}`}
+                          className="text-xs text-slate-500 hover:text-slate-900 hover:underline"
+                        >
+                          • {m.phone}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {m.wantsResponse && m.email && (
+                      <a
+                        href={`mailto:${m.email}?subject=${mailSubject}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0F9EA8] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0B858E]"
+                      >
+                        <Reply className="h-3.5 w-3.5" />
+                        <span>E-posta ile Yanıtla</span>
+                      </a>
+                    )}
+                    <button
+                      onClick={() => toggleRead(m)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      {m.isRead ? 'Okunmadı Yap' : 'Okundu İşaretle'}
+                    </button>
+                    <button
+                      onClick={() => remove(m.id)}
+                      className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                      title="Mesajı Sil"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => toggleRead(m)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-                  >
-                    <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
-                    {m.isRead ? 'Okunmadı Yap' : 'Okundu İşaretle'}
-                  </button>
-                  <button
-                    onClick={() => remove(m.id)}
-                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                <p className="mt-3 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {m.message}
+                </p>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  {new Date(m.createdAt).toLocaleString('tr-TR')}
+                </p>
               </div>
-              <p className="mt-3 text-sm text-slate-700 leading-relaxed">{m.message}</p>
-              <p className="mt-2 text-[11px] text-slate-400">
-                {new Date(m.createdAt).toLocaleString('tr-TR')}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
