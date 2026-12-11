@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   Clock,
   Globe,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from 'lucide-react';
 import { SecurityOverview } from '../../types';
 import { apiFetch } from '../../utils/api';
@@ -51,6 +54,7 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({ onNotify }) 
 
   // Log filter
   const [logFilter, setLogFilter] = useState<'all' | 'critical' | 'auth' | 'success'>('all');
+  const [expandedIp, setExpandedIp] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -382,70 +386,217 @@ export const AdminSecurityTab: React.FC<AdminSecurityTabProps> = ({ onNotify }) 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(data?.liveClients || []).map((c) => (
-                <tr key={c.ip} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-3 font-mono font-bold text-slate-900">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Globe className="h-3.5 w-3.5 text-slate-400" />
-                      <span>{c.ip}</span>
-                      {c.isYou && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[10px] font-extrabold text-emerald-700">
-                          Siz
+              {(data?.liveClients || []).map((c) => {
+                const isExpanded = expandedIp === c.ip;
+                const behaviorBadgeCls =
+                  c.behaviorLevel === 'suspicious'
+                    ? 'bg-rose-100 text-rose-700 border-rose-200'
+                    : c.behaviorLevel === 'bot'
+                      ? 'bg-amber-100 text-amber-800 border-amber-200'
+                      : c.behaviorLevel === 'admin'
+                        ? 'bg-purple-100 text-purple-700 border-purple-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200';
+                return (
+                  <React.Fragment key={c.ip}>
+                    <tr className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3 font-mono font-bold text-slate-900">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Globe className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span>{c.ip}</span>
+                          {c.country && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-extrabold text-slate-600">
+                              {c.country}
+                            </span>
+                          )}
+                          {c.isYou && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[10px] font-extrabold text-emerald-700">
+                              Siz
+                            </span>
+                          )}
+                          {c.isBlocked && (
+                            <span className="rounded-full bg-rose-600 px-2 py-0.5 font-sans text-[10px] font-extrabold text-white">
+                              Engelli
+                            </span>
+                          )}
+                        </div>
+                        {c.behaviorLabel && (
+                          <span
+                            className={`mt-1 inline-block rounded-full border px-2 py-0.5 font-sans text-[10px] font-bold ${behaviorBadgeCls}`}
+                          >
+                            {c.behaviorLabel}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3" title={c.userAgent}>
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                          <Monitor className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span>{c.device}</span>
                         </span>
-                      )}
-                      {c.isBlocked && (
-                        <span className="rounded-full bg-rose-600 px-2 py-0.5 font-sans text-[10px] font-extrabold text-white">
-                          Engelli
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3" title={c.userAgent}>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-                      <Monitor className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                      <span>{c.device}</span>
-                    </span>
-                    <p className="max-w-[260px] truncate text-[10px] text-slate-400">
-                      {c.userAgent || '-'}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="font-extrabold text-slate-800">{c.requestCount}</span>{' '}
-                    <span className="text-slate-400">istek</span>
-                    {c.failedCount > 0 && (
-                      <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
-                        {c.failedCount} hata
-                      </span>
+                        <p className="max-w-[260px] truncate text-[10px] text-slate-400">
+                          {c.userAgent || '-'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-extrabold text-slate-800">{c.requestCount}</span>{' '}
+                        <span className="text-slate-400">istek</span>
+                        {c.failedCount > 0 && (
+                          <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            {c.failedCount} hata
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-[11px] text-slate-600">
+                        <p className="font-mono text-slate-800">{c.lastPath}</p>
+                        <p className="text-slate-400">
+                          {new Date(c.lastSeenAt).toLocaleTimeString('tr-TR')}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedIp(isExpanded ? null : c.ip)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                          >
+                            <Search className="h-3 w-3" />
+                            <span>Detay</span>
+                            {isExpanded ? (
+                              <ChevronUp className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                          </button>
+                          {!c.isYou &&
+                            (c.isBlocked ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUnblock(c.ip)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                              >
+                                <Unlock className="h-3 w-3" /> Kaldır
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickBlock(c.ip, c.device)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-600 hover:text-white"
+                              >
+                                <Ban className="h-3 w-3" /> Engelle
+                              </button>
+                            ))}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr className="bg-slate-50/90">
+                        <td colSpan={5} className="px-6 py-4 space-y-4">
+                          {/* Analysis & Client Metadata */}
+                          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
+                              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                Davranış Analizi (Ne Yapmaya Çalışıyor?)
+                              </p>
+                              <p className="text-xs font-extrabold text-slate-900">
+                                {c.behaviorLabel || 'Normal Ziyaretçi'}
+                              </p>
+                              <p className="text-[11px] text-slate-600">{c.behaviorDetail}</p>
+                              <div className="pt-1 text-[11px] text-slate-500 space-y-0.5">
+                                <p>
+                                  <strong>İlk Görülme:</strong>{' '}
+                                  {new Date(c.firstSeenAt).toLocaleString('tr-TR')}
+                                </p>
+                                {c.acceptLanguage && (
+                                  <p>
+                                    <strong>Dil:</strong> {c.acceptLanguage}
+                                  </p>
+                                )}
+                                {c.referer && (
+                                  <p className="truncate" title={c.referer}>
+                                    <strong>Yönlendiren (Referer):</strong> {c.referer}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                En Çok İstediği Uçlar &amp; Tam User-Agent
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {(c.topPaths || []).map((tp) => (
+                                  <span
+                                    key={tp.path}
+                                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[10px] font-bold text-slate-700"
+                                  >
+                                    {tp.path}{' '}
+                                    <span className="text-[#0F9EA8]">({tp.count}x)</span>
+                                  </span>
+                                ))}
+                              </div>
+                              <p className="break-all rounded-lg bg-slate-900 p-2 font-mono text-[10px] text-slate-200">
+                                {c.userAgent || 'User-Agent başlığı gönderilmedi'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Recent Individual Requests Table */}
+                          {c.recentRequests && c.recentRequests.length > 0 && (
+                            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                              <div className="border-b border-slate-100 bg-slate-50 px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                                Son {c.recentRequests.length} İstek Geçmişi
+                              </div>
+                              <div className="max-h-56 overflow-auto">
+                                <table className="w-full text-left text-[11px]">
+                                  <thead className="bg-slate-50/70 text-[10px] uppercase text-slate-400 border-b border-slate-100">
+                                    <tr>
+                                      <th className="px-3 py-1.5">Saat</th>
+                                      <th className="px-3 py-1.5">Metot</th>
+                                      <th className="px-3 py-1.5">İstenen Yol / Sorgu</th>
+                                      <th className="px-3 py-1.5">Yanıt</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 font-mono">
+                                    {c.recentRequests.map((r, idx) => (
+                                      <tr key={`${r.ts}-${idx}`}>
+                                        <td className="px-3 py-1.5 whitespace-nowrap text-slate-500">
+                                          {new Date(r.ts).toLocaleTimeString('tr-TR')}
+                                        </td>
+                                        <td className="px-3 py-1.5 font-bold text-slate-700">
+                                          {r.method}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-slate-800 break-all">
+                                          {r.path}
+                                          {r.query && (
+                                            <span className="text-[#0F9EA8]">{r.query}</span>
+                                          )}
+                                        </td>
+                                        <td className="px-3 py-1.5 whitespace-nowrap">
+                                          <span
+                                            className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                              r.status >= 400
+                                                ? 'bg-rose-100 text-rose-700'
+                                                : r.status >= 200 && r.status < 300
+                                                  ? 'bg-emerald-100 text-emerald-700'
+                                                  : 'bg-slate-100 text-slate-600'
+                                            }`}
+                                          >
+                                            {r.status || '...'}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-[11px] text-slate-600">
-                    <p className="font-mono text-slate-800">{c.lastPath}</p>
-                    <p className="text-slate-400">
-                      {new Date(c.lastSeenAt).toLocaleTimeString('tr-TR')}
-                    </p>
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    {!c.isYou &&
-                      (c.isBlocked ? (
-                        <button
-                          type="button"
-                          onClick={() => handleUnblock(c.ip)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
-                        >
-                          <Unlock className="h-3 w-3" /> Kaldır
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickBlock(c.ip, c.device)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-600 hover:text-white"
-                        >
-                          <Ban className="h-3 w-3" /> Engelle
-                        </button>
-                      ))}
-                  </td>
-                </tr>
-              ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

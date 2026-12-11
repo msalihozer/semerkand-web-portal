@@ -293,6 +293,7 @@ function handleRateLimitViolation(req, ip) {
 }
 
 function ipBlockEnforcementMiddleware(req, res, next) {
+  if (req.path === '/api/health') return next();
   const ip = getClientIp(req);
   const db = getDb();
   const block = getActiveIpBlock(db, ip);
@@ -306,45 +307,92 @@ function ipBlockEnforcementMiddleware(req, res, next) {
         detail: `Engelli IP erişimi reddedildi (${block.reason})`,
       });
     }
-    return res.status(403).json({
-      error: block.expiresAt
-        ? 'IP adresiniz güvenlik politikası nedeniyle geçici olarak engellenmiştir.'
-        : 'IP adresiniz yönetici tarafından kalıcı olarak engellenmiştir.',
-    });
+    const msg = block.expiresAt
+      ? 'IP adresiniz güvenlik politikası nedeniyle geçici olarak engellenmiştir.'
+      : 'IP adresiniz yönetici tarafından kalıcı olarak engellenmiştir.';
+    if (req.path.startsWith('/api/')) {
+      return res.status(403).json({ error: msg });
+    }
+    return res
+      .status(403)
+      .type('text/html; charset=utf-8')
+      .send(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>403 Erişim Engellendi</title></head><body style="font-family:sans-serif;background:#06131C;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="max-width:440px;padding:32px;border:1px solid rgba(255,255,255,.15);border-radius:16px;background:rgba(15,23,42,.85);text-align:center"><h1 style="margin:0 0 10px;font-size:20px;color:#fb7185">403 — Erişim Engellendi</h1><p style="margin:0;font-size:14px;color:#cbd5e1">${msg}</p></div></body></html>`);
   }
   next();
 }
 
-// Track live API requests per IP + Device (excluding high-frequency video segments)
-app.use('/api/', (req, _res, next) => {
+// Track live API requests per IP + Device + detailed endpoint history (excluding high-frequency video segments)
+app.use('/api/', (req, res, next) => {
   if (!req.path.startsWith('/live/seg/') && req.path !== '/health') {
     const ip = getClientIp(req);
     const dev = parseDeviceInfo(req.headers['user-agent'] || '');
     const now = Date.now();
-    const existing = ipTrafficTracker.get(ip);
-    if (existing) {
-      existing.requestCount += 1;
-      existing.lastSeenMs = now;
-      existing.lastSeenAt = new Date(now).toISOString();
-      existing.lastPath = `${req.method} /api${req.path}`;
-      existing.device = dev.label;
-      existing.userAgent = dev.raw;
+    const fullPath = `${req.method} /api${req.path}`;
+    const qIdx = req.originalUrl.indexOf('?');
+    const queryStr = qIdx >= 0 ? req.originalUrl.slice(qIdx).slice(0, 180) : '';
+    const referer = String(req.headers['referer'] || '').slice(0, 200);
+    const country = String(req.headers['cf-ipcountry'] || '').trim().toUpperCase().slice(0, 8);
+    const acceptLanguage = String(req.headers['accept-language'] || '').slice(0, 80);
+
+    const reqEntry = {
+      ts: new Date(now).toISOString(),
+      method: req.method,
+      path: `/api${req.path}`,
+      query: queryStr,
+      status: 0,
+      referer,
+    };
+
+    let rec = ipTrafficTracker.get(ip);
+    if (rec) {
+      rec.requestCount += 1;
+      rec.lastSeenMs = now;
+      rec.lastSeenAt = reqEntry.ts;
+      rec.lastPath = fullPath;
+      rec.device = dev.label;
+      rec.userAgent = dev.raw;
+      if (country) rec.country = country;
+      if (acceptLanguage) rec.acceptLanguage = acceptLanguage;
+      if (referer) rec.referer = referer;
+      rec.pathCounts.set(fullPath, (rec.pathCounts.get(fullPath) || 0) + 1);
+      rec.recentRequests.unshift(reqEntry);
+      if (rec.recentRequests.length > 25) rec.recentRequests.length = 25;
     } else {
-      ipTrafficTracker.set(ip, {
+      const pathCounts = new Map([[fullPath, 1]]);
+      rec = {
         ip,
         device: dev.label,
         userAgent: dev.raw,
+        country,
+        acceptLanguage,
+        referer,
         requestCount: 1,
         failedCount: 0,
-        firstSeenAt: new Date(now).toISOString(),
-        lastSeenAt: new Date(now).toISOString(),
+        firstSeenAt: reqEntry.ts,
+        lastSeenAt: reqEntry.ts,
         lastSeenMs: now,
-        lastPath: `${req.method} /api${req.path}`,
-      });
+        lastPath: fullPath,
+        pathCounts,
+        recentRequests: [reqEntry],
+      };
+      ipTrafficTracker.set(ip, rec);
     }
+
+    res.on('finish', () => {
+      reqEntry.status = res.statusCode;
+      if (res.statusCode === 401 || res.statusCode === 403 || res.statusCode === 429) {
+        // Count non-auth middleware rejections too (avoid double-counting already counted auth failures)
+        if (!req.path.startsWith('/auth/')) {
+          rec.failedCount += 1;
+        }
+      }
+    });
   }
   next();
 });
+
+// Enforce IP blocks globally across ALL API routes and public pages (except /api/health)
+app.use(ipBlockEnforcementMiddleware);
 
 // General API rate limiter (excludes high-frequency HLS live segment routes)
 const generalApiLimiter = createRateLimiter({
@@ -1032,6 +1080,65 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
 // ==========================================
 // ADMIN SECURITY MONITOR & IP FIREWALL API
 // ==========================================
+function classifyClientBehavior(c, isYou, isBlocked) {
+  const topPaths = Array.from(c.pathCounts?.entries() || [])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([pathStr, count]) => ({ path: pathStr, count }));
+
+  const hitAdmin = topPaths.some((p) => p.path.includes('/api/admin/'));
+  const hitAuth = topPaths.some((p) => p.path.includes('/api/auth/'));
+  const isBotUa = /headless|bot|crawler|spider|curl|wget|python|node|uptime|monitor|check|lighthouse|playwright|puppeteer/i.test(
+    c.userAgent || ''
+  );
+  const topHit = topPaths[0];
+  const repeatedSinglePath = topHit && topHit.count >= 25;
+
+  if (isBlocked) {
+    return {
+      behaviorLevel: 'suspicious',
+      behaviorLabel: 'Engelli IP',
+      behaviorDetail: 'Bu IP adresinin tüm site ve API erişimleri engellenmiştir.',
+      topPaths,
+    };
+  }
+  if (c.failedCount >= 2 || (hitAuth && c.failedCount > 0)) {
+    return {
+      behaviorLevel: 'suspicious',
+      behaviorLabel: 'Şüpheli / Hatalı Erişim',
+      behaviorDetail: `${c.failedCount} başarısız/reddedilen istek tespit edildi (${topHit ? topHit.path : c.lastPath}).`,
+      topPaths,
+    };
+  }
+  if (isYou || (hitAdmin && c.failedCount === 0)) {
+    return {
+      behaviorLevel: 'admin',
+      behaviorLabel: 'Yönetici Oturumu',
+      behaviorDetail: 'Yetkili yönetim paneli işlemleri gerçekleştiriyor.',
+      topPaths,
+    };
+  }
+  if (isBotUa || repeatedSinglePath || c.requestCount >= 40) {
+    const hint = isBotUa
+      ? 'Otomatik istemci / izleme botu User-Agent imzası taşıyor'
+      : repeatedSinglePath
+        ? `Aynı uca yüksek tekrarlı istek (${topHit.path} • ${topHit.count} kez) — izleme aracı veya tarama botu olabilir`
+        : `Kısa sürede yüksek hacimli istek (${c.requestCount} istek)`;
+    return {
+      behaviorLevel: 'bot',
+      behaviorLabel: 'Otomatik Bot / İzleme',
+      behaviorDetail: hint,
+      topPaths,
+    };
+  }
+  return {
+    behaviorLevel: 'normal',
+    behaviorLabel: 'Normal Ziyaretçi',
+    behaviorDetail: 'Standart portal ve kanal gezintisi yapıyor.',
+    topPaths,
+  };
+}
+
 app.get('/api/admin/security/overview', requireAdmin, (req, res) => {
   const db = getDb();
   pruneExpiredBlocks(db);
@@ -1042,18 +1149,31 @@ app.get('/api/admin/security/overview', requireAdmin, (req, res) => {
   const liveClients = Array.from(ipTrafficTracker.values())
     .sort((a, b) => b.lastSeenMs - a.lastSeenMs)
     .slice(0, 100)
-    .map((c) => ({
-      ip: c.ip,
-      device: c.device,
-      userAgent: c.userAgent,
-      requestCount: c.requestCount,
-      failedCount: c.failedCount,
-      firstSeenAt: c.firstSeenAt,
-      lastSeenAt: c.lastSeenAt,
-      lastPath: c.lastPath,
-      isBlocked: blockedSet.has(c.ip),
-      isYou: c.ip === yourIp,
-    }));
+    .map((c) => {
+      const isBlocked = blockedSet.has(c.ip);
+      const isYou = c.ip === yourIp;
+      const analysis = classifyClientBehavior(c, isYou, isBlocked);
+      return {
+        ip: c.ip,
+        device: c.device,
+        userAgent: c.userAgent,
+        country: c.country || '',
+        acceptLanguage: c.acceptLanguage || '',
+        referer: c.referer || '',
+        requestCount: c.requestCount,
+        failedCount: c.failedCount,
+        firstSeenAt: c.firstSeenAt,
+        lastSeenAt: c.lastSeenAt,
+        lastPath: c.lastPath,
+        isBlocked,
+        isYou,
+        behaviorLevel: analysis.behaviorLevel,
+        behaviorLabel: analysis.behaviorLabel,
+        behaviorDetail: analysis.behaviorDetail,
+        topPaths: analysis.topPaths,
+        recentRequests: c.recentRequests || [],
+      };
+    });
 
   const logs = (db.securityLogs || []).slice(0, 150);
   const dayAgo = now - 24 * 60 * 60 * 1000;

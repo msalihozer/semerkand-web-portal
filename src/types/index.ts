@@ -243,10 +243,22 @@ export interface SecurityLogEntry {
   detail: string;
 }
 
+export interface ClientRequestSample {
+  ts: string;
+  method: string;
+  path: string;
+  query: string;
+  status: number;
+  referer: string;
+}
+
 export interface LiveClientEntry {
   ip: string;
   device: string;
   userAgent: string;
+  country?: string;
+  acceptLanguage?: string;
+  referer?: string;
   requestCount: number;
   failedCount: number;
   firstSeenAt: string;
@@ -254,6 +266,11 @@ export interface LiveClientEntry {
   lastPath: string;
   isBlocked: boolean;
   isYou: boolean;
+  behaviorLevel?: 'normal' | 'bot' | 'suspicious' | 'admin';
+  behaviorLabel?: string;
+  behaviorDetail?: string;
+  topPaths?: { path: string; count: number }[];
+  recentRequests?: ClientRequestSample[];
 }
 
 export interface SecurityOverview {
